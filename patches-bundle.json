@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-04T04:30:00",
-  "description": "## 2.0.0 (2026-12-04)\n\n* Same bundle as the main branch: LINE custom font + Spotify (Spicetify Android patches 1.3.0)\n* Spotify: Keep repeat one retries when Spotify turns it off again, and shows its status",
-  "download_url": "https://raw.githubusercontent.com/Sidepeekapp/line-font-patches/refs/heads/main/dist/patches-2.0.0.mpp",
+  "created_at": "2026-12-03T20:08:13",
+  "description": "## 2.0.1 (2026-12-04)\n\n* Fix: 2.0.0 was uploaded as a desktop-only archive, so Morphe Manager found 0 patches\n* LINE custom font + Spotify (Spicetify Android patches 1.3.0 + Keep repeat one) in one source",
+  "download_url": "https://raw.githubusercontent.com/Sidepeekapp/line-font-patches/refs/heads/main/dist/patches-2.0.1.mpp",
   "signature_download_url": "",
-  "version": "2.0.0"
+  "version": "2.0.1"
 }
