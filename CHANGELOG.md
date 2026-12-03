@@ -1,3 +1,11 @@
+## 2.0.0 (2026-12-04)
+
+### ✨ New Features
+
+* 合併成一個來源：LINE 自訂字型＋Spotify（Spicetify Android patches 1.3.0）
+* **Spotify:** 新增 Spicetify 擴充功能「保持單曲循環」：換歌後自動開回單曲循環；
+  Spotify 剛換歌又把循環關掉時會重送（最多兩次）；設定頁顯示目前狀態和最後的問題
+
 ## 1.0.0 (2026-10-09)
 
 ### ✨ New Features
