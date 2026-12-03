@@ -1,3 +1,9 @@
+## 2.0.1 (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* 2.0.0 上傳成電腦版 Morphe 用的格式（沒有 classes.dex），Morphe Manager 讀到 0 個修補；重新編成手機用的修補包
+
 ## 2.0.0 (2026-12-04)
 
 ### ✨ New Features
