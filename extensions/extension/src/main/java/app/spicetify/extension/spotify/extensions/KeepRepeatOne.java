@@ -35,6 +35,7 @@ public final class KeepRepeatOne {
         if (!on) {
             PlayerBridge.removeStateListener(LISTENER);
             DECIDER.reset();
+            workingCommand = -1;
             return;
         }
         if (!Extensions.isOn(context, Extensions.KEEP_REPEAT_ONE)) return; // lost a race with another switch
@@ -57,25 +58,52 @@ public final class KeepRepeatOne {
         }
     }
 
-    private static void restore() {
-        PlayerBridge.call(Esperanto.CONTEXT_PLAYER, SET_REPEATING_TRACK, Esperanto.setRepeatingTrack(true),
-                new PlayerBridge.Result() {
-                    @Override
-                    public void done(byte[] body) {
-                        try {
-                            int error = Esperanto.parseResult(body);
-                            Extensions.status(Extensions.KEEP_REPEAT_ONE,
-                                    error == Esperanto.OK ? "換歌後已重新開啟單曲循環" : "Spotify 拒絕開啟單曲循環（" + error + "）");
-                        } catch (Throwable e) {
-                            Log.w("Spicetify", "Keep repeat one couldn't read the result", e);
-                        }
-                    }
+    /**
+     * The commands that turn repeat one on, in the order tried: 9.2.4.2644 has {@code SetOptions};
+     * {@code SetRepeatingTrack} is the older, single-purpose one. The first that works is remembered.
+     */
+    static final String[] COMMANDS = {"SetOptions", SET_REPEATING_TRACK};
+    private static volatile int workingCommand = -1;
 
-                    @Override
-                    public void failed(String reason) {
-                        Extensions.status(Extensions.KEEP_REPEAT_ONE, "無法開啟單曲循環：" + reason);
+    static byte[] commandBody(int index) {
+        return index == 0 ? Esperanto.setOptionsRepeatingTrack(true) : Esperanto.setRepeatingTrack(true);
+    }
+
+    private static void restore() {
+        int known = workingCommand;
+        restore(known >= 0 ? known : 0, known >= 0);
+    }
+
+    /** Sends command {@code index}; when it fails and {@code last} is false, tries the next one. */
+    private static void restore(int index, boolean last) {
+        String command = COMMANDS[index];
+        boolean finalTry = last || index == COMMANDS.length - 1;
+        PlayerBridge.call(Esperanto.CONTEXT_PLAYER, command, commandBody(index), new PlayerBridge.Result() {
+            @Override
+            public void done(byte[] body) {
+                try {
+                    int error = Esperanto.parseResult(body);
+                    if (error == Esperanto.OK) {
+                        workingCommand = index;
+                        Extensions.status(Extensions.KEEP_REPEAT_ONE, "換歌後已重新開啟單曲循環");
+                    } else {
+                        Extensions.status(Extensions.KEEP_REPEAT_ONE, "Spotify 拒絕開啟單曲循環（" + command + " " + error + "）");
                     }
-                });
+                } catch (Throwable e) {
+                    Log.w("Spicetify", "Keep repeat one couldn't read the result", e);
+                }
+            }
+
+            @Override
+            public void failed(String reason) {
+                if (!finalTry) {
+                    restore(index + 1, false);
+                    return;
+                }
+                if (workingCommand == index) workingCommand = -1; // try them all again next time
+                Extensions.status(Extensions.KEEP_REPEAT_ONE, "無法開啟單曲循環：" + command + " " + reason);
+            }
+        });
     }
 
     /** The wish and the decision, apart from Spotify so tests can drive it with a clock. */

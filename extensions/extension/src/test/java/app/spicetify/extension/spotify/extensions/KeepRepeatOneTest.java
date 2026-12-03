@@ -23,6 +23,8 @@ public class KeepRepeatOneTest {
     private static final String GET_STATE = "sp://esperanto/spotify.player.esperanto.proto.ContextPlayer/GetState";
     private static final String SET_REPEATING_TRACK =
             "sp://esperanto/spotify.player.esperanto.proto.ContextPlayer/SetRepeatingTrack";
+    private static final String SET_OPTIONS = "sp://esperanto/spotify.player.esperanto.proto.ContextPlayer/SetOptions";
+    private static final byte[] SET_OPTIONS_BODY = {0x0a, 0x02, 0x08, 0x01};
     private static final long WINDOW = KeepRepeatOne.SWITCH_WINDOW_MILLIS;
 
     private final Context context = RuntimeEnvironment.getApplication();
@@ -119,6 +121,11 @@ public class KeepRepeatOneTest {
     }
 
     @Test
+    public void setOptionsWritesRepeatingTrackAsAnOptionalBoolean() {
+        assertArrayEquals(SET_OPTIONS_BODY, Esperanto.setOptionsRepeatingTrack(true));
+    }
+
+    @Test
     public void setRepeatingTrackWritesField1() {
         assertArrayEquals(new byte[] {0x08, 0x01}, Esperanto.setRepeatingTrack(true));
     }
@@ -126,7 +133,7 @@ public class KeepRepeatOneTest {
     // ---- Through the bridge ----
 
     @Test
-    public void switchingSongsSendsSetRepeatingTrackOnce() throws Exception {
+    public void switchingSongsSendsSetOptionsAndFallsBackToSetRepeatingTrack() throws Exception {
         Extensions.setOn(context, Extensions.KEEP_REPEAT_ONE, true);
         FakeRequest stream = router.next();
         assertEquals(GET_STATE, stream.uri);
@@ -134,12 +141,21 @@ public class KeepRepeatOneTest {
         stream.callback.onResponse(200, state("spotify:track:a", "uid-1", true));
         stream.callback.onResponse(200, state("spotify:track:b", "uid-2", false));
 
-        FakeRequest restore = router.next();
-        assertEquals("POST", restore.action);
-        assertEquals(SET_REPEATING_TRACK, restore.uri);
-        assertArrayEquals(new byte[] {0x08, 0x01}, restore.body);
-        restore.callback.onResponse(200, new byte[0]);
+        FakeRequest options = router.next();
+        assertEquals("POST", options.action);
+        assertEquals(SET_OPTIONS, options.uri);
+        assertArrayEquals(SET_OPTIONS_BODY, options.body);
+        options.callback.onResponse(404, new byte[0]);
+
+        FakeRequest repeating = router.next();
+        assertEquals(SET_REPEATING_TRACK, repeating.uri);
+        assertArrayEquals(new byte[] {0x08, 0x01}, repeating.body);
+        repeating.callback.onResponse(200, new byte[0]);
         waitFor(() -> "換歌後已重新開啟單曲循環".equals(Extensions.latestStatus(Extensions.KEEP_REPEAT_ONE)));
+
+        stream.callback.onResponse(200, state("spotify:track:b", "uid-2", true));
+        stream.callback.onResponse(200, state("spotify:track:c", "uid-3", false));
+        assertEquals("the command that worked goes first next time", SET_REPEATING_TRACK, router.next().uri);
     }
 
     @Test

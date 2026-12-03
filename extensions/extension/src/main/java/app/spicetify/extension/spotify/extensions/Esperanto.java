@@ -165,7 +165,16 @@ final class Esperanto {
         return new byte[0];
     }
 
-    /** {@code SetRepeatingTrackRequest{1 repeating_track}}: turns repeat one on or off. */
+    /** {@code SetOptionsRequest{1 repeating_track: OptionalBoolean{1 value}}}: turns repeat one on or off, nothing else. */
+    static byte[] setOptionsRepeatingTrack(boolean on) {
+        Wire.Writer value = new Wire.Writer();
+        value.bool(1, on);
+        Wire.Writer request = new Wire.Writer();
+        request.message(1, value);
+        return request.toByteArray();
+    }
+
+    /** {@code SetRepeatingTrackRequest{1 repeating_track}}: turns repeat one on or off, on builds that have it. */
     static byte[] setRepeatingTrack(boolean on) {
         Wire.Writer request = new Wire.Writer();
         request.bool(1, on);

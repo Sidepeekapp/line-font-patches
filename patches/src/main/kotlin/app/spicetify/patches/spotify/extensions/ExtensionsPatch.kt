@@ -111,13 +111,17 @@ internal val esperantoFieldNumbers = mapOf(
         mapOf("LINK_TYPE" to 1, "NUM_ITEMS" to 2),
 ).flatMap { (type, fields) -> fields.map { (name, number) -> "$type#${name}_FIELD_NUMBER" to number } }.toMap()
 
-// Keep repeat one's fields, read from librespot's copy of these protos: the state's options and the
-// SetRepeatingTrack command. Checked by the extensions patch alone, so a mismatch leaves Home pins working.
+// Keep repeat one's fields, read from librespot's copy of these protos. The state's options were
+// checked on 9.2.4.2644. The command differs between builds, so one of the two must be there.
 internal val keepRepeatOneFieldNumbers = mapOf(
     "Lcom/spotify/player/esperanto/proto/EsContextPlayerState\$ContextPlayerState;" to mapOf("OPTIONS" to 17),
     "Lcom/spotify/player/esperanto/proto/EsContextPlayerOptions\$ContextPlayerOptions;" to mapOf("REPEATING_TRACK" to 3),
-    "Lcom/spotify/player/esperanto/proto/EsSetRepeatingTrack\$SetRepeatingTrackRequest;" to mapOf("REPEATING_TRACK" to 1),
 ).flatMap { (type, fields) -> fields.map { (name, number) -> "$type#${name}_FIELD_NUMBER" to number } }.toMap()
+
+internal val keepRepeatOneCommands = listOf(
+    "Lcom/spotify/player/esperanto/proto/EsSetOptions\$SetOptionsRequest;#REPEATING_TRACK_FIELD_NUMBER" to 1,
+    "Lcom/spotify/player/esperanto/proto/EsSetRepeatingTrack\$SetRepeatingTrackRequest;#REPEATING_TRACK_FIELD_NUMBER" to 1,
+)
 
 /**
  * H1 and the protocol check, shared by every patch that talks to Spotify's core through the player
@@ -176,13 +180,25 @@ val extensionsPatch = bytecodePatch(
         // The player bridge patch checked, then hooked, the router service before this runs.
         checkSnapshot { it != COSMOS_SERVICE }
 
-        val repeatMismatches = fieldNumberMismatches(keepRepeatOneFieldNumbers) { key ->
+        val fieldNumber = { key: String ->
             val (type, name) = key.split('#')
             val constant = classDefByOrNull(type)?.staticFields?.firstOrNull { it.name == name }
             (constant?.initialValue as? IntEncodedValue)?.value
         }
+        val repeatMismatches = fieldNumberMismatches(keepRepeatOneFieldNumbers, fieldNumber)
         if (repeatMismatches.isNotEmpty()) {
             throw PatchException("Keep repeat one: Spotify protocol changed: $repeatMismatches")
+        }
+        if (keepRepeatOneCommands.none { (key, number) -> fieldNumber(key) == number }) {
+            val candidates = mutableListOf<String>()
+            classDefForEach {
+                if (it.type.startsWith("Lcom/spotify/player/esperanto/proto/") &&
+                    (it.type.contains("Repeat") || it.type.contains("Option"))
+                ) {
+                    candidates += it.type
+                }
+            }
+            throw PatchException("Keep repeat one: no repeat command in this Spotify. Candidates: ${candidates.sorted()}")
         }
 
         // T1 and T2: the menu bridge gets each context menu's frozen item list, with its CollectionTrack
