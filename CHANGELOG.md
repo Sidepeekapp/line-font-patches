@@ -1,3 +1,10 @@
+## 2.1.3 (2026-12-11)
+
+### 🐛 Bug Fixes
+
+* **Gboard:** 自訂 emoji 字型的診斷改成寫到手機「下載」資料夾的文字檔（`gboard-emoji-*.txt`），手機擋掉提示時也看得到
+* patches-bundle.json 的建立時間改用實際的 UTC 時間
+
 ## 2.1.2 (2026-12-11)
 
 ### 🐛 Bug Fixes

@@ -1,6 +1,9 @@
 package app.jaydenlu.extension.gboard;
 
+import android.content.ContentValues;
 import android.content.Context;
+import android.net.Uri;
+import android.provider.MediaStore;
 import android.content.pm.PackageInfo;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
@@ -18,6 +21,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * Draws the emoji of Gboard's emoji picker with a font file that the patch put in the APK.
@@ -44,6 +51,9 @@ public final class CustomEmojiFont {
     private static volatile boolean failed;
     private static volatile String failure;
     private static volatile boolean reported;
+    private static volatile boolean initReported;
+    private static volatile int applyCalls;
+    private static volatile int emojiCompatCalls;
 
     private CustomEmojiFont() {
     }
@@ -54,10 +64,15 @@ public final class CustomEmojiFont {
             Context application = viewContext.getApplicationContext();
             context = application != null ? application : viewContext;
         }
+        if (!initReported && context != null) {
+            initReported = true;
+            writeDiagnostic(context, "init", "EmojiView 已建立（修補有生效），還沒畫 emoji。");
+        }
     }
 
     /** Sets the custom font on the paint that draws an emoji, when the font could be loaded. */
     public static void apply(TextPaint paint) {
+        applyCalls++;
         Typeface font = typeface();
         if (font != null && paint != null) {
             paint.setTypeface(font);
@@ -86,6 +101,13 @@ public final class CustomEmojiFont {
             message = "自訂 emoji 字型已載入。😀 實際使用：" + fontFileFor(paint, "\uD83D\uDE00");
         }
         Log.i(TAG, message);
+        writeDiagnostic(current, "draw", message
+                + "\n套件：" + current.getPackageName()
+                + "\nAndroid API：" + Build.VERSION.SDK_INT
+                + "\nEmojiView 已建立：" + initReported
+                + "\napply 呼叫次數：" + applyCalls
+                + "\nuseEmojiCompat 呼叫次數：" + emojiCompatCalls
+                + "\n字型資產大小：" + assetSize(current));
         new Handler(Looper.getMainLooper()).post(() ->
                 Toast.makeText(current, message, Toast.LENGTH_LONG).show());
     }
@@ -133,6 +155,7 @@ public final class CustomEmojiFont {
      * font is in use, so the emoji stays plain text and is drawn with the paint's font.
      */
     public static boolean useEmojiCompat(boolean available) {
+        emojiCompatCalls++;
         return available && typeface() == null;
     }
 
@@ -209,6 +232,48 @@ public final class CustomEmojiFont {
             return Long.toString(info.lastUpdateTime);
         } catch (Throwable throwable) {
             return "0";
+        }
+    }
+
+    private static String assetSize(Context context) {
+        try (InputStream input = context.getAssets().open(ASSET)) {
+            long size = 0;
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                size += read;
+            }
+            return size + " bytes";
+        } catch (Throwable throwable) {
+            return "讀不到（" + throwable + "）";
+        }
+    }
+
+    /**
+     * Writes [text] to a file in the phone's Download folder, where the user can open it. Writing
+     * there through MediaStore needs no permission on Android 10 and later.
+     */
+    private static void writeDiagnostic(Context context, String step, String text) {
+        if (Build.VERSION.SDK_INT < 29) {
+            return;
+        }
+        try {
+            String time = new SimpleDateFormat("HHmmss", Locale.ROOT).format(new Date());
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, "gboard-emoji-" + step + "-" + time + ".txt");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
+            Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) {
+                return;
+            }
+            try (OutputStream output = context.getContentResolver().openOutputStream(uri)) {
+                if (output != null) {
+                    output.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        } catch (Throwable throwable) {
+            Log.e(TAG, "Could not write the diagnostic file", throwable);
         }
     }
 }
