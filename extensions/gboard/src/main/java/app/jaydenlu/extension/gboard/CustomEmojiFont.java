@@ -3,8 +3,15 @@ package app.jaydenlu.extension.gboard;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.graphics.text.PositionedGlyphs;
+import android.graphics.text.TextRunShaper;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextPaint;
 import android.util.Log;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,6 +42,8 @@ public final class CustomEmojiFont {
     private static volatile Context context;
     private static volatile Typeface typeface;
     private static volatile boolean failed;
+    private static volatile String failure;
+    private static volatile boolean reported;
 
     private CustomEmojiFont() {
     }
@@ -53,6 +62,70 @@ public final class CustomEmojiFont {
         if (font != null && paint != null) {
             paint.setTypeface(font);
         }
+        report(paint);
+    }
+
+    /**
+     * Shows once per Gboard process what happened: whether the font loaded, and which font file
+     * Android actually picks for an emoji with it. The patch cannot be checked on a device any
+     * other way without a computer.
+     */
+    private static void report(TextPaint paint) {
+        if (reported || paint == null) {
+            return;
+        }
+        Context current = context();
+        if (current == null) {
+            return;
+        }
+        reported = true;
+        String message;
+        if (typeface == null) {
+            message = "自訂 emoji 字型載入失敗：" + failure;
+        } else {
+            message = "自訂 emoji 字型已載入。😀 實際使用：" + fontFileFor(paint, "\uD83D\uDE00");
+        }
+        Log.i(TAG, message);
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(current, message, Toast.LENGTH_LONG).show());
+    }
+
+    /** The name of the font file Android uses for [text] with [paint], or why it is unknown. */
+    private static String fontFileFor(TextPaint paint, String text) {
+        if (Build.VERSION.SDK_INT < 31) {
+            return "（Android 12 以上才查得到）";
+        }
+        try {
+            PositionedGlyphs glyphs = TextRunShaper.shapeTextRun(
+                    text, 0, text.length(), 0, text.length(), 0f, 0f, false, paint);
+            if (glyphs.glyphCount() == 0) {
+                return "（沒有字形）";
+            }
+            Font font = glyphs.getFont(0);
+            File file = font.getFile();
+            String name = file != null ? file.getName() : "（記憶體中的字型）";
+            return name.startsWith("font-") ? "自訂字型" : name;
+        } catch (Throwable throwable) {
+            return "（查詢失敗：" + throwable + "）";
+        }
+    }
+
+    private static Context context() {
+        Context current = context;
+        if (current != null) {
+            return current;
+        }
+        // The renderer can run before an EmojiView handed over its context.
+        try {
+            Object application = Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication").invoke(null);
+            if (application instanceof Context) {
+                context = (Context) application;
+            }
+        } catch (Throwable ignored) {
+            // Keep waiting for an EmojiView.
+        }
+        return context;
     }
 
     /**
@@ -70,7 +143,7 @@ public final class CustomEmojiFont {
         }
         synchronized (CustomEmojiFont.class) {
             if (typeface == null && !failed) {
-                Context current = context;
+                Context current = context();
                 if (current == null) {
                     // No EmojiView has been created yet. Try again on the next emoji.
                     return null;
@@ -85,6 +158,7 @@ public final class CustomEmojiFont {
                 } catch (Throwable throwable) {
                     // A broken font must not break the keyboard: Gboard keeps its own emoji.
                     failed = true;
+                    failure = throwable.getClass().getSimpleName() + ": " + throwable.getMessage();
                     Log.e(TAG, "Could not load the custom emoji font", throwable);
                 }
             }
@@ -95,7 +169,7 @@ public final class CustomEmojiFont {
     /** The font file in Gboard's private files, copied from the asset when the APK changed. */
     private static File fontFile(Context context) throws IOException {
         File directory = new File(context.getFilesDir(), DIRECTORY);
-        File file = new File(directory, "font-" + apkStamp(context));
+        File file = new File(directory, "font-" + apkStamp(context) + ".ttf");
         if (file.isFile() && file.length() > 0) {
             return file;
         }

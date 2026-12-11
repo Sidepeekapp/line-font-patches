@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-11T15:10:00",
-  "description": "## 2.1.1 (2026-12-11)\n\n* Gboard, LINE: font options have a file picker button, so you can pick the font instead of typing its path\n* Gboard: Custom emoji font draws the emoji picker with an emoji font file from your device (CBDT or COLR)",
-  "download_url": "https://raw.githubusercontent.com/Sidepeekapp/line-font-patches/refs/heads/main/dist/patches-2.1.1.mpp",
+  "created_at": "2026-12-11T15:40:00",
+  "description": "## 2.1.2 (2026-12-11)\n\n* Gboard: Custom emoji font shows once whether the font loaded and which font Android uses for an emoji, to find why the emoji did not change",
+  "download_url": "https://raw.githubusercontent.com/Sidepeekapp/line-font-patches/refs/heads/main/dist/patches-2.1.2.mpp",
   "signature_download_url": "",
-  "version": "2.1.1"
+  "version": "2.1.2"
 }
